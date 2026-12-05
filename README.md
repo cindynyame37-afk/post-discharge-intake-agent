@@ -68,7 +68,27 @@ flowchart TD
 
 Slot fill uses an offline rule-based stand-in by default, so the tests and GitHub Actions need no API key. To use Gemini instead, set `USE_LLM=1` and `GEMINI_API_KEY` (and optionally `GEMINI_MODEL`) as environment variables. Never put a key in the code or the repository.
 
-**Comparison on the synthetic cases:** not yet run. (Results will be recorded here.)
+The default model is pinned to `gemini-3.8-flash`. The earlier default, the alias `gemini-flash-latest`, returned `404 NOT_FOUND` on December 4, 2026, which broke the Gemini path without any change to my code.
+
+**Comparison on the synthetic cases** (`python compare_slot_fill.py`, one run on December 4, 2026, Google Colab, model `gemini-3.8-flash`, temperature 0):
+
+| Case | Offline route | Gemini route | Difference |
+|---|---|---|---|
+| copd_direct | nurse_now | nurse_now | none |
+| copd_understated | nurse_now | nurse_now | Gemini left `fever` and `rescue_inhaler_per_day` empty, so 2 of 4 red flags did not fire (`sputum_change_with_fever`, `rescue_inhaler_4_plus_per_day`) |
+| copd_no_reply | coordinator_queue | coordinator_queue | none |
+| hf_direct | nurse_now | nurse_now | none |
+| hf_understated | nurse_now | nurse_now | none |
+| hf_routine | coordinator_same_day | coordinator_queue | Gemini left `weight_gain_days` empty for "My weight is the same", so the case stayed incomplete after 3 turns |
+| unclear | coordinator_queue | coordinator_queue | none (stopped before slot fill) |
+
+Same route in 6 of 7 cases; same red flags in 6 of 7.
+
+What I take from it:
+
+- **Hedged wording removed red-flag information on the Gemini path.** In `copd_understated`, "Kind of a fever" and "6 times a day I guess" were left empty, following my prompt rule that a hedged answer is null. The route was still `nurse_now` only because two other flags fired. A case where the hedged items were the only red flags would have been under-triaged. This is the same understatement problem the matched pairs were built to test, and it argues for treating hedged answers as "ask again" rather than "empty".
+- **The other difference went the safe way.** In `hf_routine`, the offline rules turn "My weight is the same" into 0 lb over 1 day, which is an assumption. Gemini did not assume, so the case went to a person.
+- **Limits:** one run only, so I cannot separate a real difference from run-to-run variation; 7 synthetic cases written by me; no clinician reference standard. The offline mode stays the default and is what GitHub Actions tests.
 
 ## Files
 
@@ -104,6 +124,7 @@ ConText input is one message (`str`); output is one dict per symptom mention wit
 - The hedge flag only marks a case that already fired a red flag.
 - Presidio over-redacts in the audit log: "COPD" can become `<ORGANIZATION>` and "since yesterday" becomes `<DATE_TIME>`, which loses clinical meaning.
 - On the Gemini path the raw message is sent to Google before any de-identification.
+- On the Gemini path, hedged answers are left empty, which can remove red flags (see the comparison above).
 - Accuracy on realistic messages has not been measured: there is no reference set labeled by a clinician.
 
 ## Data

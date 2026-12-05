@@ -48,7 +48,7 @@ def main():
             print("    gemini error:", r["gemini"]["error"][:200])
     n = len(rows)
     print(f"\nSame route: {sum(r['same_route'] for r in rows)}/{n}   Same flags: {sum(r['same_flags'] for r in rows)}/{n}")
-    print("Model:", os.environ.get("GEMINI_MODEL", "gemini-flash-latest"))
+    print("Model:", os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"))
 
     out = HERE / "outputs" / "slot_fill_comparison.json"
     out.parent.mkdir(exist_ok=True)

@@ -47,5 +47,5 @@ Copy the route record without the transcript, then add the transcript with each 
 
 ## Switches
 
-- `USE_LLM=1` (environment variable): step 4 calls Gemini at temperature 0 with the checklist schema instead of the offline rules. Needs `GEMINI_API_KEY`; optional `GEMINI_MODEL` (default `gemini-flash-latest`). Never put a key in the code.
+- `USE_LLM=1` (environment variable): step 4 calls Gemini at temperature 0 with the checklist schema instead of the offline rules. Needs `GEMINI_API_KEY`; optional `GEMINI_MODEL` (default `gemini-3.8-flash`, pinned on December 4, 2026 because the alias `gemini-flash-latest` returned 404 NOT_FOUND). Never put a key in the code.
 - Default (no `USE_LLM`): offline rules, no network, no key. GitHub Actions uses this mode.
