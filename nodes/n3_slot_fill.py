@@ -85,7 +85,7 @@ def fill_slots_llm(text, condition, checklist):
         f"Message: {text}"
     )
     resp = client.models.generate_content(
-        model=os.environ.get("GEMINI_MODEL", "gemini-flash-latest"),
+        model=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"),
         contents=prompt,
         config={"temperature": 0, "response_mime_type": "application/json",
                 "response_schema": SCHEMAS[condition]},
