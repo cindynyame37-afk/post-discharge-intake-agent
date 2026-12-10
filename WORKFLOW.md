@@ -10,18 +10,27 @@ This file describes `run_intake.py` in enough detail for a coding agent to regen
 
 ## Node order
 
-| Step | Module | Function | Input | Output |
-|---|---|---|---|---|
-| 1 | `n2_condition_tag` | `tag_condition(text)` | first message | `"HF"`, `"COPD"` or `"unclear"` |
-| 2 | `checklists` | `load_checklist(condition)` | `"HF"` or `"COPD"` | checklist dict: `slots` → `{required, question}` |
-| 3 | `context_flags` (atomic: medspaCy ConText) | `flag_symptoms(message)` | one message | list of symptom mentions with negation and other flags |
-| 4 | `n3_slot_fill` | `fill_slots(message, mentions, condition, checklist)` | message + mentions | dict of slots (None = not filled) |
-| 4a | `slot_schema` (atomic: Pydantic) | `validate_slots(raw_json, condition)` | JSON string | checked dict; called inside step 4 on both the offline and Gemini paths |
-| 5 | `n4_completeness_gate` | `missing_slots(record, checklist)`, `next_question(missing, checklist)` | slot record | list of empty required slots; the question for the first one |
-| 6 | `n5_red_flags` | `hf_red_flags(record)` or `copd_red_flags(record)` | final slot record | list of fired flags |
-| 7 | `n6_understatement` | `understatement_flag(all_text, flags, mentions)` | all patient text + flags + all mentions | True or False |
-| 8 | `n7_route` | `route(flags)` | flags | `"nurse_now"` or `"coordinator_same_day"` |
-| 9 | `deidentify` (atomic: Presidio) | `deidentify(text)` | each transcript line | text with identifiers replaced by tags |
+Every component is either an **atomic protocol** (a tested, reusable piece of software that is kept as is) or a **disposable component** (written for this project and expected to be replaced). Step 2 is not a component: the glue only reads a data file.
+
+| Step | Module | Function | Type | Input | Output |
+|---|---|---|---|---|---|
+| 1 | `n2_condition_tag` | `tag_condition(text)` | Disposable component | first message | `"HF"`, `"COPD"` or `"unclear"` |
+| 2 | `checklists` | `load_checklist(condition)` | Not a component (reads the data file `data/checklist_hf.json` or `data/checklist_copd.json`) | `"HF"` or `"COPD"` | checklist dict: `slots` → `{required, question}` |
+| 3 | `context_flags` | `flag_symptoms(message)` | Atomic protocol (medspaCy ConText) | one message | list of symptom mentions with negation and other flags |
+| 4 | `n3_slot_fill` | `fill_slots(message, mentions, condition, checklist)` | Disposable component (offline rules, or Google Gemini when `USE_LLM=1`) | message + mentions | dict of slots (None = not filled) |
+| 4a | `slot_schema` | `validate_slots(raw_json, condition)` | Atomic protocol (Pydantic), runs inside step 4 | JSON string | checked dict; called inside step 4 on both the offline and Gemini paths |
+| 5 | `n4_completeness_gate` | `missing_slots(record, checklist)`, `next_question(missing, checklist)` | Disposable component | slot record | list of empty required slots; the question for the first one |
+| 6 | `n5_red_flags` | `hf_red_flags(record)` or `copd_red_flags(record)` | Disposable component (HF: AHA warning signs; COPD: provisional thresholds) | final slot record | list of fired flags |
+| 7 | `n6_understatement` | `understatement_flag(all_text, flags, mentions)` | Disposable component | all patient text + flags + all mentions | True or False |
+| 8 | `n7_route` | `route(flags)` | Disposable component | flags | `"nurse_now"` or `"coordinator_same_day"` |
+| 9 | `deidentify` | `deidentify(text)` | Atomic protocol (Microsoft Presidio) | each transcript line | text with identifiers replaced by tags |
+
+## People and files
+
+- **Patient:** gives the first message and replies to the follow-up questions (in this prototype, played by a synthetic case file in `synthetic/`).
+- **Nurse or care coordinator:** receives every route record. The agent never closes a case.
+- **Files read:** the case file (`synthetic/*.json`) and the two checklists (`data/checklist_hf.json`, `data/checklist_copd.json`).
+- **File produced:** `outputs/audit_log.json` (one de-identified entry appended per case).
 
 ## The three-turn loop
 
