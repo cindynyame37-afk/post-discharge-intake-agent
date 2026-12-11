@@ -25,25 +25,58 @@ Expected test result: **41 passed, 7 xfailed**.
 
 `run_intake.py` is only the glue: it calls one module per node, in order. [WORKFLOW.md](WORKFLOW.md) describes the node order, each node's inputs and outputs, the three-turn loop and the routing rules in enough detail to regenerate the glue.
 
+## How it works
+
 ```mermaid
-flowchart TD
-    A[Patient message] --> B{N2 Condition tag}
-    B -- unclear --> Q[coordinator_queue]
-    B -- HF or COPD --> C[Load checklist]
-    C --> D[ConText symptom flags<br/>atomic: medspaCy]
-    D --> E[N3 Slot fill<br/>offline rules or Gemini]
-    E --> F[Schema check<br/>atomic: Pydantic]
-    F --> G{N4 Completeness gate}
-    G -- missing, fewer than 3 turns --> H[Ask one follow-up question]
-    H --> I[Patient reply] --> D
-    G -- complete, or 3 turns used --> J[N5 Red-flag rules<br/>HF: AHA / COPD: provisional]
-    J --> K[N6 Understatement flag<br/>marks only, never re-routes]
-    K --> L{N7 Route}
-    L -- any red flag --> N[nurse_now]
-    L -- no flag, checklist complete --> S[coordinator_same_day]
-    L -- no flag, still missing --> Q
-    N & S & Q --> P[De-identify<br/>atomic: Presidio, export only]
-    P --> O[(outputs/audit_log.json)]
+flowchart TB
+    patient(["Patient<br/>(a synthetic case file in this prototype)"]):::person
+    checklist_hf[("checklist_hf.json")]:::data
+    checklist_copd[("checklist_copd.json")]:::data
+    n2_condition_tag["<i>Disposable component</i><br/><b>Condition tag</b><br/>Sets HF, COPD or unclear from keywords in the first message"]:::disposable
+    condition_check{"Glue rule<br/>condition is HF or COPD, or unclear"}:::decision
+    context_flags["<i>Atomic protocol</i><br/><b>Context flags</b><br/>medspaCy ConText marks each symptom mention as present, denied, uncertain, historical, hypothetical or family"]:::atomic
+    n3_slot_fill["<i>Disposable component</i><br/><b>Slot fill</b><br/>Fills checklist slots from this message, with offline rules or Google Gemini; unsure answers stay empty"]:::disposable
+    slot_schema["<i>Atomic protocol</i><br/><b>Slot schema</b><br/>Pydantic checks the slot record against the checklist schema"]:::atomic
+    n4_completeness_gate["<i>Disposable component</i><br/><b>Completeness gate</b><br/>Lists empty required slots and picks the question for the first one"]:::disposable
+    slots_check{"Glue rule<br/>slots missing and turns left, or complete or 3 turns used"}:::decision
+    n5_red_flags["<i>Disposable component</i><br/><b>Red flags</b><br/>Applies HF rules (AHA warning signs) or COPD rules (provisional thresholds)"]:::disposable
+    n6_understatement["<i>Disposable component</i><br/><b>Understatement</b><br/>Marks hedged wording on a case that fired a red flag; never changes the route"]:::disposable
+    route_check{"Glue rule<br/>slots still missing and no red flag, or not"}:::decision
+    n7_route["<i>Disposable component</i><br/><b>Route</b><br/>Sends any red flag to nurse_now, otherwise coordinator_same_day"]:::disposable
+    staff(["Nurse or care coordinator"]):::person
+    deidentify["<i>Atomic protocol</i><br/><b>Deidentify</b><br/>Microsoft Presidio replaces identifiers in each transcript line"]:::atomic
+    audit_log[/"audit_log.json"/]:::data
+
+    patient -- "first message (str)" --> n2_condition_tag
+    n2_condition_tag -- "condition (str)" --> condition_check
+    condition_check -- "unclear · coordinator_queue record (dict)" --> staff
+    condition_check -- "unclear · transcript (list)" --> deidentify
+    condition_check -- "HF or COPD · first message (str)" --> context_flags
+    context_flags -- "symptom mentions (list[dict])" --> n3_slot_fill
+    checklist_hf -- "HF checklist (dict)" --> n3_slot_fill
+    checklist_copd -- "COPD checklist (dict)" --> n3_slot_fill
+    n3_slot_fill -- "slot values (JSON str)" --> slot_schema
+    slot_schema -- "checked slot record (dict)" --> n4_completeness_gate
+    n4_completeness_gate -- "missing slots (list[str]) and next question (str)" --> slots_check
+    slots_check -- "missing, turns left · follow-up question (str)" --> patient
+    patient -- "reply (str)" --> context_flags
+    slots_check -- "complete or 3 turns used · slot record (dict)" --> n5_red_flags
+    n5_red_flags -- "fired flags (list[str])" --> n6_understatement
+    n6_understatement -- "flags (list[str]) and hedge flag (bool)" --> route_check
+    route_check -- "missing, no flag · coordinator_queue record (dict)" --> staff
+    route_check -- "missing, no flag · transcript (list)" --> deidentify
+    route_check -- "otherwise · flags (list[str])" --> n7_route
+    n7_route -- "route record: nurse_now or coordinator_same_day (dict)" --> staff
+    n7_route -- "transcript (list)" --> deidentify
+    deidentify -- "de-identified entry (dict)" --> audit_log
+
+    classDef atomic fill:#1F3A5F,stroke:#1F3A5F,color:#FFFFFF
+    classDef disposable fill:#DCE9F5,stroke:#5B9BD5,color:#1F3A5F
+    classDef untyped fill:#FFFFFF,stroke:#6B7280,color:#1F2937
+    classDef data fill:#F3F4F6,stroke:#6B7280,color:#1F2937
+    classDef person fill:#FFFFFF,stroke:#1F3A5F,color:#1F3A5F
+    classDef decision fill:#FFFFFF,stroke:#1F3A5F,color:#1F3A5F
+    classDef stop fill:#FDECEC,stroke:#B42318,color:#7A271A
 ```
 
 | Module in `nodes/` | Node | Type | What it does |
