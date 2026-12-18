@@ -4,7 +4,7 @@
 
 An adaptive checklist intake agent for messages from heart failure (HF) and COPD patients after hospital discharge. It reads the patient's message, fills a condition-specific checklist, asks one follow-up question at a time (up to three turns) until the checklist is complete, applies red-flag rules, and routes every case to a person: `nurse_now`, `coordinator_same_day`, or the coordinator queue. It never calls a patient or places an order.
 
-**Status: final-project draft (Session 12).** Runs end to end on synthetic data only. Not for use with real patients.
+**Status: final version for EPID 695/895 (December 2026).** Runs end to end on synthetic data only. Not for use with real patients.
 
 ## Run it
 
@@ -134,7 +134,6 @@ What I take from it:
 | `synthetic/*.json` | Invented cases, including matched direct vs understated pairs |
 | `test_workflow.py` | Unit tests for every node plus end-to-end runs |
 | `test_medspacy_context.py` | Unit tests for the medspaCy ConText atomic protocol |
-| `docs/wire_diagram.png` | My Session 5 diagram (older; shows Presidio first). The diagram above is current. |
 
 ## Known limitations
 
@@ -155,6 +154,7 @@ ConText input is one message (`str`); output is one dict per symptom mention wit
 - The offline slot fill marks a sputum change for any mention of phlegm.
 - Lay wording that is not in the symptom term list is missed.
 - The hedge flag only marks a case that already fired a red flag.
+- The COPD red-flag thresholds are provisional: they are my own working rules, not taken from GOLD or any other guideline, and must be checked against a cited source before any real use (see "Red-flag thresholds" above).
 - Presidio over-redacts in the audit log: "COPD" can become `<ORGANIZATION>` and "since yesterday" becomes `<DATE_TIME>`, which loses clinical meaning.
 - On the Gemini path the raw message is sent to Google before any de-identification.
 - On the Gemini path, hedged answers are left empty, which can remove red flags (see the comparison above).
